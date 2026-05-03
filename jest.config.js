@@ -1,4 +1,7 @@
 module.exports = {
-  testEnvironment: 'node',
+  testEnvironment: 'allure-jest/node',
+  testEnvironmentOptions: {
+    resultsDir: 'allure-results'
+  },
   testMatch: ['**/tests/**/*.test.js']
 };
