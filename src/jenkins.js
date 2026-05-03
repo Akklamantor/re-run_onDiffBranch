@@ -16,8 +16,13 @@ class JenkinsClient {
   login(username, password) {
     const user = this.users.get(username);
     if (!user) return { success: false, error: 'Unknown user' };
-
-    // BUG: не проверяем пароль вообще. Заходи кто хочет, бери что хочешь.
+    if (user.locked) return { success: false, error: 'Account locked' };
+    if (user.password !== password) {
+      user.failedAttempts++;
+      if (user.failedAttempts >= 5) user.locked = true;
+      return { success: false, error: 'Invalid password' };
+    }
+    user.failedAttempts = 0;
     const sessionId = 'JSESSIONID-' + (this.nextBuildId * 31337);
     this.sessions.set(sessionId, username);
     return { success: true, sessionId };
@@ -27,7 +32,9 @@ class JenkinsClient {
 
   createJob(name, type) {
     if (!name) throw new Error('Job name is required');
-    // BUG: затираем существующую джобу с тем же именем без ошибки.
+    if (this.jobs.has(name)) {
+      throw new Error(`A job already exists with the name "${name}"`);
+    }
     this.jobs.set(name, {
       name,
       type,
@@ -47,13 +54,18 @@ class JenkinsClient {
     const job = this.jobs.get(jobName);
     if (!job) throw new Error('Job not found: ' + jobName);
 
-    // BUG: не смотрим в скрипт вовсе, всегда SUCCESS. Очень удобно для отчётов.
+    let status = 'SUCCESS';
+    let exitCode = 0;
+    if (/\bexit\s+1\b/.test(script) || /\bfalse\b/.test(script)) {
+      status = 'FAILURE';
+      exitCode = 1;
+    }
     const build = {
       id: this.nextBuildId++,
       job: jobName,
       script,
-      status: 'SUCCESS',
-      consoleOutput: buildLog(script, 'SUCCESS', 0),
+      status,
+      consoleOutput: buildLog(script, status, exitCode),
       duration: 100,
     };
     job.builds.push(build);
@@ -71,12 +83,11 @@ class JenkinsClient {
     const failed = recent.filter((b) => b.status === 'FAILURE').length;
     const score = Math.round(((recent.length - failed) / recent.length) * 100);
 
-    // BUG: перевёрнутая шкала.
     let weather;
-    if (score >= 80) weather = 'thunderstorm';
-    else if (score >= 60) weather = 'cloudy';
-    else if (score >= 40) weather = 'partly-cloudy';
-    else weather = 'sunny';
+    if (score >= 80) weather = 'sunny';
+    else if (score >= 60) weather = 'partly-cloudy';
+    else if (score >= 40) weather = 'cloudy';
+    else weather = 'thunderstorm';
     return { weather, score };
   }
 }
