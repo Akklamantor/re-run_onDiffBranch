@@ -8,12 +8,13 @@ stages:
 default:
   image: node:20
   before_script:
-    - echo "═══════════════════════════════════════════════════════════"
-    - echo "Branch        (CI_COMMIT_REF_NAME):   $CI_COMMIT_REF_NAME"
-    - echo "Pipeline      (CI_PIPELINE_ID):       $CI_PIPELINE_ID"
-    - echo "Launch ID     (ALLURE_LAUNCH_ID):     ${ALLURE_LAUNCH_ID:-<empty - стандартный запуск>}"
-    - echo "Test plan     (ALLURE_TESTPLAN_PATH): ${ALLURE_TESTPLAN_PATH:-<empty - запуск всех тестов>}"
-    - echo "═══════════════════════════════════════════════════════════"
+    - |
+      echo "==========================================================="
+      echo "Branch        (CI_COMMIT_REF_NAME)   = $CI_COMMIT_REF_NAME"
+      echo "Pipeline      (CI_PIPELINE_ID)       = $CI_PIPELINE_ID"
+      echo "Launch ID     (ALLURE_LAUNCH_ID)     = ${ALLURE_LAUNCH_ID:-empty - full run}"
+      echo "Test plan     (ALLURE_TESTPLAN_PATH) = ${ALLURE_TESTPLAN_PATH:-empty - full run}"
+      echo "==========================================================="
     - npm ci
     - wget -q https://github.com/allure-framework/allurectl/releases/latest/download/allurectl_linux_amd64 -O ./allurectl
     - chmod +x ./allurectl
