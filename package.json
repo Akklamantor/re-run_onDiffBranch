@@ -1,12 +1,13 @@
 {
   "name": "testops-rerun-demo",
   "version": "1.0.0",
-  "description": "Demo: TestOps rerun failed tests on different GitLab branch via CI_COMMIT_REF_NAME",
+  "description": "Demo: TestOps rerun failed tests on different GitHub branch via workflow_dispatch ref",
   "scripts": {
     "test": "jest"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
-    "allure-jest": "^3.0.0"
+    "allure-jest": "^3.0.0",
+    "allure-js-commons": "^3.7.1",
+    "jest": "^29.7.0"
   }
 }

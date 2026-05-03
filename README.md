@@ -1,116 +1,141 @@
-# TestOps Rerun Demo: перезапуск упавших тестов на другой ветке GitLab
+# TestOps Rerun Demo: перезапуск упавших тестов на другой ветке GitHub
 
-Демо-репо для отработки сценария: тесты прогнаны на одной ветке, а упавшие
-перезапускаются на другой ветке (с фиксом). Показывает, как работает связка
-TestOps → GitLab CI через переменную `CI_COMMIT_REF_NAME`.
+Демо-репо для отработки сценария: тесты прогнаны на одной ветке GitHub, а
+упавшие перезапускаются на другой ветке (с фиксом). Показывает связку
+TestOps → GitHub Actions через `workflow_dispatch` с параметром `ref`.
 
 ## Структура
 
 ```
-src/                — исходный код, который тестируется
-  calculator.js     — на main содержит баги, на fix-rerun — починен
-  validator.js     — на main содержит баги, на fix-rerun — починен
-tests/              — Jest-тесты
-  calculator.test.js
-  validator.test.js
-.gitlab-ci.yml      — пайплайн с поддержкой rerun-режима
+src/                       — мок-Jenkins, который тестируем
+  jenkins.js               — на main местами «Jenkins из 2009», на fix-rerun — приличный
+tests/                     — Jest-тесты, оформленные как сценарии (allure step / attachment)
+  auth.test.js             — login, lockout
+  jobs.test.js             — создание джоб, config.xml
+  builds.test.js           — запуск билдов, weather report
+fixtures/                  — файлы, которые тесты прикладывают к шагам
+  job-config.xml           — образец Jenkins config.xml
+  sample-console.log       — образец Console Output упавшего билда
+.github/workflows/test.yml — workflow с поддержкой rerun-режима
 ```
 
 ## Что должно произойти
 
-| Тест                                         | main       | fix-rerun |
-|----------------------------------------------|------------|-----------|
-| Calculator: add 2+3=5                        | passed    | passed   |
-| Calculator: subtract 10-4=6                  | passed    | passed   |
-| Calculator: multiply 4*5=20                  | failed    | passed   |
-| Calculator: divide 20/4=5                    | passed    | passed   |
-| Calculator: divide by zero throws            | failed    | passed   |
-| Validator: valid email                       | passed    | passed   |
-| Validator: lone "@" rejected                 | failed    | passed   |
-| Validator: isPositive 5                      | passed    | passed   |
-| Validator: isPositive -1                     | passed    | passed   |
-| Validator: isInRange max boundary            | failed    | passed   |
+| Тест                                                           | main   | fix-rerun |
+|----------------------------------------------------------------|--------|-----------|
+| Login: admin/admin opens the gates                             | passed | passed    |
+| Login: Unknown user gets the cold shoulder                     | passed | passed    |
+| Login: Wrong password actually rejects                         | failed | passed    |
+| Login: Five failed attempts triggers account lockdown          | failed | passed    |
+| Jobs: Freestyle job appears in the dashboard                   | passed | passed    |
+| Jobs: Empty job name is properly refused                       | passed | passed    |
+| Jobs: Duplicate job name is rejected                           | failed | passed    |
+| Jobs: Job config is stored as XML (the Jenkins way)            | passed | passed    |
+| Builds: Successful script lights the blue ball                 | passed | passed    |
+| Builds: Failing script (exit 1) lights the red ball            | failed | passed    |
+| Builds: Console output is captured                             | passed | passed    |
+| Builds: Weather report: 5 green builds = sunny                 | failed | passed    |
 
-Итого: 9 тестов, на `main` 4 падают, на `fix-rerun` все проходят.
+Итого: 12 тестов, на `main` падают 5, на `fix-rerun` все проходят.
+
+## Сценарии и вложения
+
+Тесты оформлены как многошаговые сценарии с `allure.step()` — в Allure-отчёте
+видны шаги внутри каждого теста, а не «голый» assert. К двум тестам
+прикладываются файлы из `fixtures/` через `allure.attachment()`:
+
+- **Jobs / Job config is stored as XML** — прикладывает эталонный
+  `fixtures/job-config.xml` и сгенерированный мок-Jenkins XML рядом, чтобы
+  было что сравнивать в TestOps.
+- **Builds / Failing script lights the red ball** — прикладывает реальный
+  Jenkins Console Output из `fixtures/sample-console.log` и лог текущего
+  билда.
+
+Так выглядит «настоящий» E2E-тест, где Allure — не только «зелёный/красный»,
+но и ленточка из шагов с артефактами.
 
 ## Локальная проверка
 
 ```bash
 npm install
-npm test                       # на main: 4 failed
+npm test                      # на main: 5 failed
 git switch fix-rerun
-npm test                       # на fix-rerun: 0 failed
+npm test                      # на fix-rerun: 0 failed
 ```
 
-## Как это связано с TestOps + GitLab
+## Как это связано с TestOps + GitHub Actions
 
 ### Базовая модель
 
 В TestOps в проекте настраивается **Job** (Настройки проекта → CI/CD интеграция → Jobs).
-Job — это шаблон триггера GitLab-пайплайна со своими параметрами:
-- ссылка на проект GitLab,
-- триггер-токен,
+Job — это шаблон триггера GitHub-workflow со своими параметрами:
+- ссылка на репозиторий и имя workflow-файла,
+- GitHub PAT/App-токен (с правом `actions: write`),
 - **ветка (`ref`)** — параметр, который пользователь задаёт при каждом запуске;
-  это значение GitLab подставит в `CI_COMMIT_REF_NAME`,
-- произвольные переменные пайплайна.
+  это значение GitHub чекаутит и подставляет в `github.ref_name` / `GITHUB_REF_NAME`,
+- произвольные `inputs` (объявлены в `on.workflow_dispatch.inputs`).
 
 Для сценария «полный прогон + перезапуск на fix-ветке» **достаточно одного Job
-с параметризованным полем Branch** — пользователь просто меняет значение в
-диалоге запуска:
+с параметризованным полем Branch** — пользователь меняет значение в диалоге запуска:
 
 | Действие в TestOps                  | значение Branch |
 |-------------------------------------|-----------------|
 | Полный прогон                       | `main`          |
 | Перезапуск выбранных упавших        | `fix-rerun`     |
 
-Несколько отдельных Job имеет смысл заводить только если различаются другие
-параметры — например, разные репо, разные триггер-токены, или нужны разные
-дефолтные значения переменных (smoke vs nightly).
-
 ### Сценарий перезапуска
 
 1. **Полный прогон на main**
    - В TestOps: «Запуск» → выбираем Job → в диалоге Branch=`main` → Submit.
-   - TestOps дёргает GitLab API:
-     `POST /projects/:id/trigger/pipeline?ref=main&token=…`
-     с переменной `ALLURE_LAUNCH_ID` (создаётся новый launch).
-   - GitLab CI получает `CI_COMMIT_REF_NAME=main`, тянет код с main, гоняет все тесты.
-   - В launch видно 4 failed, 6 passed.
+   - TestOps дёргает GitHub API:
+     `POST /repos/:owner/:repo/actions/workflows/test.yml/dispatches`
+     с телом `{"ref": "main", "inputs": {"ALLURE_LAUNCH_ID": "..."}}`.
+   - GitHub чекаутит main, гоняет все тесты, `github.ref_name = main`.
+   - В launch видно 5 failed, 7 passed.
 
 2. **Перезапуск упавших на fix-rerun**
-   - В launch выделяем 4 failed → «Перезапустить выбранные» → тот же Job →
+   - В launch выделяем 5 failed → «Перезапустить выбранные» → тот же Job →
      в диалоге **меняем Branch на `fix-rerun`** → Submit.
-   - TestOps дёргает GitLab API:
-     `POST /projects/:id/trigger/pipeline?ref=fix-rerun&token=…`
-     с переменными `ALLURE_LAUNCH_ID` (тот же launch) и
-     `ALLURE_TESTPLAN_PATH` (файл со списком из 4 тестов).
-   - GitLab CI получает `CI_COMMIT_REF_NAME=fix-rerun`, тянет код с fix-rerun,
-     `.gitlab-ci.yml` детектит наличие testplan и гоняет только указанные тесты.
-   - Результаты летят в тот же launch — 4 теста становятся passed.
+   - TestOps дёргает GitHub API:
+     `POST /repos/:owner/:repo/actions/workflows/test.yml/dispatches`
+     с телом `{"ref": "fix-rerun", "inputs": {"ALLURE_LAUNCH_ID": "...", "ALLURE_TESTPLAN_PATH": "..."}}`.
+   - GitHub чекаутит fix-rerun, workflow детектит наличие testplan и гоняет
+     только указанные тесты.
+   - Результаты летят в тот же launch — 5 теста становятся passed.
 
-### Ключевые переменные пайплайна
+### Ключевые переменные workflow
 
-| Переменная             | Кто проставляет        | Зачем                                       |
-|------------------------|------------------------|---------------------------------------------|
-| `CI_COMMIT_REF_NAME`   | GitLab                 | имя ветки, на которую нацелен пайплайн      |
-| `ALLURE_LAUNCH_ID`     | TestOps (через Job)    | id launch-а, чтобы прицепить новые результаты к старому |
-| `ALLURE_TESTPLAN_PATH` | TestOps (при rerun)    | путь к testplan.json — какие тесты гонять   |
-| `ALLURE_PROJECT_ID`    | TestOps (через Job) или vars в `.gitlab-ci.yml` | id проекта в TestOps  |
-| `ALLURE_ENDPOINT`      | vars в `.gitlab-ci.yml` или CI/CD vars в GitLab | URL TestOps      |
-| `ALLURE_TOKEN`         | CI/CD vars в GitLab (masked) | токен для allurectl                  |
+| Переменная             | Кто проставляет                  | Зачем                                                    |
+|------------------------|----------------------------------|----------------------------------------------------------|
+| `GITHUB_REF_NAME`      | GitHub                           | имя ветки, на которую нацелен workflow (= `github.ref_name`) |
+| `ALLURE_LAUNCH_ID`     | TestOps (через input)            | id launch-а, чтобы прицепить новые результаты к старому  |
+| `ALLURE_TESTPLAN_PATH` | TestOps (при rerun, через input) | путь к testplan.json — какие тесты гонять                |
+| `ALLURE_PROJECT_ID`    | env в workflow или vars в репо   | id проекта в TestOps                                     |
+| `ALLURE_ENDPOINT`      | env в workflow                   | URL TestOps                                              |
+| `ALLURE_TOKEN`         | GitHub Actions secret            | токен для allurectl                                      |
 
-`.gitlab-ci.yml` в этом репо логирует все четыре первые переменные в
-`before_script` — на любом запуске сразу видно, в каком режиме мы работаем
-и на какой ветке.
+### Отличия от GitLab-варианта
+
+| GitLab                                       | GitHub Actions                                    |
+|----------------------------------------------|---------------------------------------------------|
+| `CI_COMMIT_REF_NAME`                         | `GITHUB_REF_NAME` / `${{ github.ref_name }}`      |
+| `CI_PIPELINE_ID`                             | `GITHUB_RUN_ID` / `${{ github.run_id }}`          |
+| Триггер `POST /trigger/pipeline?ref=…&token=…` | `POST /repos/.../workflows/{file}/dispatches` с `{"ref": ...}` |
+| Variables передаются как `variables[KEY]=…` | Inputs передаются в `inputs.{key}` (надо объявить в `on.workflow_dispatch.inputs`) |
+| Отдельный trigger token                      | GitHub PAT/App с правом `actions: write`          |
+| `Branch-Pipelines.gitlab-ci.yml` template обязателен | `actions/checkout@v4` сам берёт нужный ref       |
 
 ## Что важно проверить при настройке у клиента
 
-1. **Ветка существует в GitLab.** Если в Job в TestOps указан несуществующий
-   `ref`, GitLab вернёт 400 и пайплайн не стартует.
-2. **`Branch-Pipelines.gitlab-ci.yml` template.** Без него GitLab может
-   игнорировать пайплайн на feature-ветках, если push не от MR.
-3. **`allurectl watch`** или `allurectl upload` использует `ALLURE_LAUNCH_ID`
-   — иначе результаты прицепятся к новому launch вместо исходного.
-4. **`ALLURE_TESTPLAN_PATH` в команде запуска.** Сам Jest по умолчанию его
+1. **Ветка существует в GitHub.** Если в Job в TestOps указан несуществующий
+   `ref`, GitHub вернёт 422 и workflow не стартует.
+2. **`workflow_dispatch` объявлен в `on:`.** Без него API-триггер вернёт 404
+   («Workflow does not have workflow_dispatch trigger»).
+3. **Inputs объявлены в `on.workflow_dispatch.inputs`.** Если TestOps шлёт
+   `ALLURE_LAUNCH_ID`, а workflow не объявил такой input — он будет
+   проигнорирован, без ошибки.
+4. **`allurectl watch` использует `ALLURE_LAUNCH_ID`** — иначе результаты
+   прицепятся к новому launch вместо исходного.
+5. **`ALLURE_TESTPLAN_PATH` в команде запуска.** Сам Jest по умолчанию его
    не понимает; нужен либо адаптер (`allure-jest` + поддержка testplan),
    либо аналог `--testNamePattern` из распаршенного testplan.

@@ -1,0 +1,66 @@
+name: tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      ALLURE_LAUNCH_ID:
+        description: "TestOps launch id (если перезапускаем существующий launch)"
+        required: false
+        type: string
+      ALLURE_TESTPLAN_PATH:
+        description: "Путь до testplan.json внутри workspace (для rerun-режима)"
+        required: false
+        type: string
+  push:
+    branches: [main, fix-rerun]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      ALLURE_ENDPOINT: https://testing.qatools.cloud
+      ALLURE_PROJECT_ID: "72"
+      ALLURE_RESULTS: allure-results
+      ALLURE_LAUNCH_NAME: "${{ github.repository }} / branch=${{ github.ref_name }} / run=${{ github.run_id }}"
+      ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
+      ALLURE_LAUNCH_ID: ${{ inputs.ALLURE_LAUNCH_ID }}
+      ALLURE_TESTPLAN_PATH: ${{ inputs.ALLURE_TESTPLAN_PATH }}
+
+    steps:
+      - name: Show context
+        run: |
+          echo "==========================================================="
+          echo "Branch        (github.ref_name)      = ${{ github.ref_name }}"
+          echo "Run id        (github.run_id)        = ${{ github.run_id }}"
+          echo "Launch ID     (ALLURE_LAUNCH_ID)     = ${ALLURE_LAUNCH_ID:-empty - full run}"
+          echo "Test plan     (ALLURE_TESTPLAN_PATH) = ${ALLURE_TESTPLAN_PATH:-empty - full run}"
+          echo "==========================================================="
+
+      - name: Checkout (whichever ref TestOps asked for)
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Download allurectl
+        run: |
+          wget -q https://github.com/allure-framework/allurectl/releases/latest/download/allurectl_linux_amd64 -O ./allurectl
+          chmod +x ./allurectl
+
+      - name: Detect rerun mode
+        run: |
+          if [ -n "$ALLURE_TESTPLAN_PATH" ] && [ -f "$ALLURE_TESTPLAN_PATH" ]; then
+            echo ">>> RERUN MODE: ТестОпс прислал testplan, гоняем подмножество тестов на ветке '${{ github.ref_name }}'"
+            cat "$ALLURE_TESTPLAN_PATH"
+          else
+            echo ">>> FULL RUN: testplan не задан, гоняем все тесты на ветке '${{ github.ref_name }}'"
+          fi
+
+      - name: Run tests under allurectl watch
+        run: ./allurectl watch -- npm test || true
