@@ -1,0 +1,11 @@
+{
+  "name": "testops-rerun-demo",
+  "version": "1.0.0",
+  "description": "Demo: TestOps rerun failed tests on different GitLab branch via CI_COMMIT_REF_NAME",
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}
