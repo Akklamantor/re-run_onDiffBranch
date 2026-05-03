@@ -19,8 +19,8 @@ default:
     - chmod +x ./allurectl
 
 variables:
-  ALLURE_ENDPOINT: "https://testops.example.com"
-  ALLURE_PROJECT_ID: "1"
+  ALLURE_ENDPOINT: "https://testing.qatools.cloud"
+  ALLURE_PROJECT_ID: "72"
   ALLURE_LAUNCH_NAME: "$CI_PROJECT_NAME / branch=$CI_COMMIT_REF_NAME / pipeline=$CI_PIPELINE_ID"
 
 prepare:
