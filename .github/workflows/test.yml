@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       ALLURE_LAUNCH_ID:
-        description: "TestOps launch id (если перезапускаем существующий launch)"
+        description: "TestOps launch id (для rerun на существующий launch)"
         required: false
         type: string
-      ALLURE_TESTPLAN_PATH:
-        description: "Путь до testplan.json внутри workspace (для rerun-режима)"
+      ALLURE_JOB_RUN_ID:
+        description: "TestOps job-run id (allurectl сам скачает testplan по нему)"
         required: false
         type: string
   push:
@@ -25,7 +25,7 @@ jobs:
       ALLURE_LAUNCH_NAME: "${{ github.repository }} / branch=${{ github.ref_name }} / run=${{ github.run_id }}"
       ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
       ALLURE_LAUNCH_ID: ${{ inputs.ALLURE_LAUNCH_ID }}
-      ALLURE_TESTPLAN_PATH: ${{ inputs.ALLURE_TESTPLAN_PATH }}
+      ALLURE_JOB_RUN_ID: ${{ inputs.ALLURE_JOB_RUN_ID }}
 
     steps:
       - name: Show context
@@ -33,8 +33,8 @@ jobs:
           echo "==========================================================="
           echo "Branch        (github.ref_name)      = ${{ github.ref_name }}"
           echo "Run id        (github.run_id)        = ${{ github.run_id }}"
-          echo "Launch ID     (ALLURE_LAUNCH_ID)     = ${ALLURE_LAUNCH_ID:-empty - full run}"
-          echo "Test plan     (ALLURE_TESTPLAN_PATH) = ${ALLURE_TESTPLAN_PATH:-empty - full run}"
+          echo "Launch ID     (ALLURE_LAUNCH_ID)     = ${ALLURE_LAUNCH_ID:-empty - new launch}"
+          echo "Job-run ID    (ALLURE_JOB_RUN_ID)    = ${ALLURE_JOB_RUN_ID:-empty - full run}"
           echo "==========================================================="
 
       - name: Checkout (whichever ref TestOps asked for)
@@ -53,10 +53,13 @@ jobs:
           wget -q https://github.com/allure-framework/allurectl/releases/latest/download/allurectl_linux_amd64 -O ./allurectl
           chmod +x ./allurectl
 
+      - name: Inherit allurectl job-run env (sets ALLURE_TESTPLAN_PATH on rerun)
+        run: ./allurectl job-run env >> "$GITHUB_ENV" 2>/dev/null || echo "no job-run env to inherit (full run / no token)"
+
       - name: Detect rerun mode
         run: |
           if [ -n "$ALLURE_TESTPLAN_PATH" ] && [ -f "$ALLURE_TESTPLAN_PATH" ]; then
-            echo ">>> RERUN MODE: ТестОпс прислал testplan, гоняем подмножество тестов на ветке '${{ github.ref_name }}'"
+            echo ">>> RERUN MODE: allurectl скачал testplan, гоняем подмножество тестов на ветке '${{ github.ref_name }}'"
             cat "$ALLURE_TESTPLAN_PATH"
           else
             echo ">>> FULL RUN: testplan не задан, гоняем все тесты на ветке '${{ github.ref_name }}'"

@@ -98,21 +98,25 @@ Job — это шаблон триггера GitHub-workflow со своими �
      в диалоге **меняем Branch на `fix-rerun`** → Submit.
    - TestOps дёргает GitHub API:
      `POST /repos/:owner/:repo/actions/workflows/test.yml/dispatches`
-     с телом `{"ref": "fix-rerun", "inputs": {"ALLURE_LAUNCH_ID": "...", "ALLURE_TESTPLAN_PATH": "..."}}`.
-   - GitHub чекаутит fix-rerun, workflow детектит наличие testplan и гоняет
-     только указанные тесты.
+     с телом `{"ref": "fix-rerun", "inputs": {"ALLURE_LAUNCH_ID": "...", "ALLURE_JOB_RUN_ID": "..."}}`.
+   - GitHub чекаутит fix-rerun, в workflow выполняется
+     `allurectl job-run env >> $GITHUB_ENV` — allurectl читает
+     `ALLURE_JOB_RUN_ID`, скачивает testplan по API ТестОпс и проставляет
+     `ALLURE_TESTPLAN_PATH` для последующих шагов.
+   - Workflow детектит наличие testplan и гоняет только указанные тесты.
    - Результаты летят в тот же launch — 5 теста становятся passed.
 
 ### Ключевые переменные workflow
 
-| Переменная             | Кто проставляет                  | Зачем                                                    |
-|------------------------|----------------------------------|----------------------------------------------------------|
-| `GITHUB_REF_NAME`      | GitHub                           | имя ветки, на которую нацелен workflow (= `github.ref_name`) |
-| `ALLURE_LAUNCH_ID`     | TestOps (через input)            | id launch-а, чтобы прицепить новые результаты к старому  |
-| `ALLURE_TESTPLAN_PATH` | TestOps (при rerun, через input) | путь к testplan.json — какие тесты гонять                |
-| `ALLURE_PROJECT_ID`    | env в workflow или vars в репо   | id проекта в TestOps                                     |
-| `ALLURE_ENDPOINT`      | env в workflow                   | URL TestOps                                              |
-| `ALLURE_TOKEN`         | GitHub Actions secret            | токен для allurectl                                      |
+| Переменная             | Кто проставляет                | Зачем                                                       |
+|------------------------|--------------------------------|-------------------------------------------------------------|
+| `GITHUB_REF_NAME`      | GitHub                         | имя ветки, на которую нацелен workflow (= `github.ref_name`) |
+| `ALLURE_LAUNCH_ID`     | TestOps (через input)          | id launch-а, чтобы прицепить новые результаты к старому     |
+| `ALLURE_JOB_RUN_ID`    | TestOps (через input при rerun)| id job-run-а; allurectl по нему скачивает testplan          |
+| `ALLURE_TESTPLAN_PATH` | allurectl (`job-run env`)      | путь к скачанному testplan.json в workspace                 |
+| `ALLURE_PROJECT_ID`    | env в workflow или vars в репо | id проекта в TestOps                                        |
+| `ALLURE_ENDPOINT`      | env в workflow                 | URL TestOps                                                 |
+| `ALLURE_TOKEN`         | GitHub Actions secret          | токен для allurectl                                         |
 
 ### Отличия от GitLab-варианта
 
